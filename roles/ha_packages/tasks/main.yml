@@ -124,7 +124,10 @@
       register: ha_packages_check
       no_log: true
 
+    # In check mode nothing was written and uri skips the POST, so there is
+    # no result to read; the Report above is the check-mode output.
     - name: Config check result
+      when: not ansible_check_mode
       ansible.builtin.assert:
         that: ha_packages_check.json.result == 'valid'
         fail_msg: "Config check failed: {{ ha_packages_check.json.errors }}"
