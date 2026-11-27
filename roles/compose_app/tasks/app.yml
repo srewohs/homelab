@@ -1,0 +1,200 @@
+---
+- name: "{{ compose_app.name }} | Check the app definition"
+  ansible.builtin.assert:
+    that:
+      - compose_app.name is match('^[a-z0-9][a-z0-9-]*$')
+      - compose_app.source_repo | default('') | length > 0
+      - compose_app.version | default('') is match('^[0-9a-f]{40}$')
+      - compose_app.compose_file | default('') | length > 0
+    fail_msg: >-
+      Each entry in compose_app_apps needs name (lower case, digits, dashes),
+      source_repo, version (a full commit hash) and compose_file.
+    quiet: true
+
+# Catches a whole line pasted into the vault ("TOKEN=abc"), stray whitespace
+# or a newline, which would deploy quietly and fail later.
+- name: "{{ compose_app.name }} | Check env names and values"
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[A-Z_][A-Z0-9_]*$')
+      - item.value | string is not search('[\\r\\n]')
+      - item.value | string == item.value | string | trim
+      - item.value | string is not match('^[A-Za-z_][A-Za-z0-9_]*=')
+    fail_msg: >-
+      Env entry {{ item.key }}: names are upper case, and values are bare
+      (no NAME= prefix, no surrounding whitespace, no newlines).
+    quiet: true
+  loop: "{{ compose_app.env | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: "{{ compose_app.name }} | Set paths"
+  ansible.builtin.set_fact:
+    compose_app_dir: "{{ compose_app_base_dir }}/{{ compose_app.name }}"
+    compose_app_release: "{{ compose_app_base_dir }}/{{ compose_app.name }}/releases/{{ compose_app.version }}"
+    compose_app_archive: "{{ compose_app_archive_cache }}/{{ compose_app.name }}-{{ compose_app.version }}.tar.gz"
+
+# A new release's directory doesn't exist in check mode, so the steps that
+# need its files are skipped there (and reported as such).
+- name: "{{ compose_app.name }} | Look for this release on the host"
+  ansible.builtin.stat:
+    path: "{{ compose_app_release }}/{{ compose_app.compose_file }}"
+  register: compose_app_release_stat
+
+- name: "{{ compose_app.name }} | Note what check mode can't show"
+  ansible.builtin.debug:
+    msg: >-
+      Release {{ compose_app.version[:7] }} isn't on the host yet: check mode
+      skips unpacking it and the compose build/start.
+  when: ansible_check_mode and not compose_app_release_stat.stat.exists
+
+# --- release on the controller --------------------------------------------
+
+- name: "{{ compose_app.name }} | Check the commit exists"
+  ansible.builtin.command:
+    cmd: git -C {{ compose_app.source_repo | quote }} cat-file -e {{ compose_app.version }}^{commit}
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+
+- name: "{{ compose_app.name }} | Check the compose file is in that commit"
+  ansible.builtin.command:
+    cmd: git -C {{ compose_app.source_repo | quote }} cat-file -e {{ compose_app.version }}:{{ compose_app.compose_file }}
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+
+- name: "{{ compose_app.name }} | Create the archive cache"
+  ansible.builtin.file:
+    path: "{{ compose_app_archive_cache }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+
+- name: "{{ compose_app.name }} | Build the release archive"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['git', '-C', compose_app.source_repo, 'archive', '--format=tar.gz',
+          '-o', compose_app_archive, compose_app.version]
+         + (compose_app.paths | default([])) }}
+    creates: "{{ compose_app_archive }}"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+
+# --- release on the host ----------------------------------------------------
+
+- name: "{{ compose_app.name }} | Create the app directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ compose_app_dir }}"
+    - "{{ compose_app_dir }}/releases"
+    - "{{ compose_app_release }}"
+
+- name: "{{ compose_app.name }} | Unpack the release"
+  ansible.builtin.unarchive:
+    src: "{{ compose_app_archive }}"
+    dest: "{{ compose_app_release }}"
+    creates: "{{ compose_app_release }}/{{ compose_app.compose_file }}"
+  register: compose_app_unpacked
+  when: not (ansible_check_mode and not compose_app_release_stat.stat.exists)
+
+- name: "{{ compose_app.name }} | Point current at this release"
+  ansible.builtin.file:
+    src: "{{ compose_app_release }}"
+    dest: "{{ compose_app_dir }}/current"
+    state: link
+    force: true
+  register: compose_app_current
+
+- name: "{{ compose_app.name }} | Write the env file"
+  ansible.builtin.copy:
+    dest: "{{ compose_app_dir }}/app.env"
+    content: |
+      # Managed by Ansible (compose_app). Values come from the vault.
+      {% for key, value in (compose_app.env | default({})).items() %}
+      {{ key }}={{ value }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+# --- run --------------------------------------------------------------------
+
+# A fixed project name keeps volume names (<name>_<volume>) the same across
+# releases, so data survives a new release directory. Build when the release
+# changed; otherwise only when the image is missing.
+- name: "{{ compose_app.name }} | Build and start"
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_app_release }}/{{ compose_app.compose_file | dirname }}"
+    files:
+      - "{{ compose_app.compose_file | basename }}"
+    project_name: "{{ compose_app.name }}"
+    env_files:
+      - "{{ compose_app_dir }}/app.env"
+    build: "{{ 'always' if compose_app_current is changed else 'policy' }}"
+    remove_orphans: true
+    state: present
+    wait: true
+    wait_timeout: 120
+  when: not (ansible_check_mode and not compose_app_release_stat.stat.exists)
+
+# Docker's published ports bypass the host firewall. Apps go out through
+# their own tunnel; loopback is allowed for ssh -L admin access.
+- name: "{{ compose_app.name }} | Read published ports"
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --filter
+      - "label=com.docker.compose.project={{ compose_app.name }}"
+      - --format
+      - "{{ '{{' }}.Names{{ '}}' }}: {{ '{{' }}.Ports{{ '}}' }}"
+  register: compose_app_ports
+  changed_when: false
+  check_mode: false
+
+- name: "{{ compose_app.name }} | Fail if a port is published beyond loopback"
+  ansible.builtin.assert:
+    that:
+      - >-
+        compose_app_ports.stdout_lines
+        | map('regex_findall', '([^ ,]+)->')
+        | flatten
+        | reject('match', '^(127\.0\.0\.1|\[::1\]):')
+        | list | length == 0
+    fail_msg: >-
+      {{ compose_app.name }} publishes a port on a public address:
+      {{ compose_app_ports.stdout_lines | join('; ') }}. Bind it to 127.0.0.1
+      or drop it; the app is reached through its tunnel.
+    success_msg: "{{ compose_app_ports.stdout_lines | join('; ') }}"
+
+# --- tidy -------------------------------------------------------------------
+
+- name: "{{ compose_app.name }} | List releases"
+  ansible.builtin.find:
+    paths: "{{ compose_app_dir }}/releases"
+    file_type: directory
+  register: compose_app_releases
+
+- name: "{{ compose_app.name }} | Remove old releases"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: >-
+    {{ (compose_app_releases.files | sort(attribute='mtime', reverse=true))
+       [compose_app_keep_releases:]
+       | rejectattr('path', 'equalto', compose_app_release) | list }}
+  loop_control:
+    label: "{{ item.path | basename }}"

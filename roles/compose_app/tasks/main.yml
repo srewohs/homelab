@@ -1,0 +1,8 @@
+---
+- name: Deploy each app
+  ansible.builtin.include_tasks: app.yml
+  loop: "{{ compose_app_apps }}"
+  loop_control:
+    loop_var: compose_app
+    label: "{{ compose_app.name }}"
+  when: compose_app_only | length == 0 or compose_app.name in compose_app_only

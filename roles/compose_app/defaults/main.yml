@@ -1,0 +1,26 @@
+---
+# Apps to run on this host, each a Docker Compose project built from a pinned
+# commit of its own repository. Usually set per host (host_vars). Fields:
+#
+#   name:          project name; also /opt/apps/<name> and the volume prefix.
+#                  Lower case, digits and dashes.
+#   source_repo:   path to the app's git repository on the controller
+#   version:       full 40-character commit hash to deploy
+#   compose_file:  compose file path inside the repository,
+#                  e.g. deploy/compose.yaml
+#   paths:         optional list of repository paths to ship (default: all)
+#   env:           optional mapping NAME: value, written to the app's env
+#                  file. Compose reads it for ${NAME} interpolation, the
+#                  same way it reads a .env next to the compose file.
+compose_app_apps: []
+
+# Deploy only these apps (by name) from the list; empty means all of them.
+# For example: -e '{"compose_app_only": ["spotify-display"]}'
+compose_app_only: []
+
+compose_app_base_dir: /opt/apps
+# Release archives are built here on the controller (git archive of the
+# pinned commit: tracked files only, so nothing gitignored reaches the host).
+compose_app_archive_cache: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/compose-app-releases"
+# Release directories kept per app, the current one included.
+compose_app_keep_releases: 3

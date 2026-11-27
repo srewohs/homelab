@@ -1,0 +1,8 @@
+# Apps on the `vps` hosts (role compose_app; apps listed per host in
+# compose_app_apps). To deploy one app:
+#   ansible-playbook playbooks/deploy-vps-apps.yml -e '{"compose_app_only": ["<name>"]}'
+- name: Deploy VPS apps
+  hosts: vps
+  become: true
+  roles:
+    - compose_app
