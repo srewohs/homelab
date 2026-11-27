@@ -4,4 +4,8 @@
   roles:
     - baseline
     - docker
+    # Monthly WAN usage file for a tile; skipped unless enabled for the host.
+    # Before homepage: Next.js serves only files present when it starts.
+    - role: opnsense_wan_usage
+      when: opnsense_wan_usage_enabled | default(false)
     - homepage

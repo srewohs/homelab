@@ -1,0 +1,60 @@
+---
+- name: Create the script directory
+  ansible.builtin.file:
+    path: /usr/local/lib/opnsense-wan-usage
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the output directory
+  ansible.builtin.file:
+    path: "{{ opnsense_wan_usage_output | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Install the script
+  ansible.builtin.copy:
+    src: opnsense-wan-usage.py
+    dest: /usr/local/lib/opnsense-wan-usage/opnsense-wan-usage.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /usr/local/lib/opnsense-wan-usage/config.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - opnsense-wan-usage.service
+    - opnsense-wan-usage.timer
+  notify: Reload systemd
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the timer
+  ansible.builtin.systemd_service:
+    name: opnsense-wan-usage.timer
+    enabled: true
+    state: started
+  # In check mode the unit isn't installed yet on a first run.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Run once now
+  ansible.builtin.systemd_service:
+    name: opnsense-wan-usage.service
+    state: started
+  when: not ansible_check_mode
+  changed_when: false

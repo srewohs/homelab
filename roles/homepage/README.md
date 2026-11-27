@@ -2,8 +2,8 @@
 
 [Homepage](https://gethomepage.dev) under Docker Compose, configured entirely
 from variables: services, sections and tabs, settings, info widgets and
-bookmarks. The image is pinned by tag and digest. Secrets stay in an env file
-on the host that the role never writes.
+bookmarks. The image is pinned by tag and digest. Secrets go in an env file
+on the host, written from `homepage_secrets` or put there by hand.
 
 Pairs with `baseline` and `docker` (see `playbooks/deploy-homepage.yml`).
 

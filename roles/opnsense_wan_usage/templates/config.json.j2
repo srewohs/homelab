@@ -1,0 +1,9 @@
+{{ {
+  'url': opnsense_wan_usage_url,
+  'validate_certs': opnsense_wan_usage_validate_certs | bool,
+  'env_file': opnsense_wan_usage_env_file,
+  'key_var': opnsense_wan_usage_key_var,
+  'secret_var': opnsense_wan_usage_secret_var,
+  'cap_tb': opnsense_wan_usage_cap_tb,
+  'output': opnsense_wan_usage_output,
+} | to_nice_json }}

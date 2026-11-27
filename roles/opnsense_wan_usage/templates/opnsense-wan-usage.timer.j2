@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Refresh monthly WAN usage from OPNsense vnStat
+
+[Timer]
+OnCalendar={{ opnsense_wan_usage_schedule }}
+OnBootSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

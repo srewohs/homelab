@@ -1,0 +1,25 @@
+---
+# Monthly WAN usage from the OPNsense vnStat plugin (os-vnstat), written as a
+# small JSON file every few minutes, for a dashboard to read (for example
+# Homepage's customapi widget). Needs an OPNsense API key whose user has the
+# vnStat privilege.
+
+# OPNsense base URL. Its certificate is usually self-signed.
+opnsense_wan_usage_url: https://opnsense.home.arpa
+opnsense_wan_usage_validate_certs: false
+
+# Env file on the host holding the API key and secret (KEY=value lines,
+# values optionally quoted), and the names of those two variables. Lets the
+# role share a dashboard's env file instead of storing the key twice.
+opnsense_wan_usage_env_file: /opt/homepage/homepage.env
+opnsense_wan_usage_key_var: HOMEPAGE_VAR_OPNSENSE_KEY
+opnsense_wan_usage_secret_var: HOMEPAGE_VAR_OPNSENSE_SECRET
+
+# Data cap in decimal terabytes, as ISPs state it; 0 for none.
+opnsense_wan_usage_cap_tb: 0
+
+# Output file, readable by the web server that serves it.
+opnsense_wan_usage_output: /opt/homepage/public/wan-usage.json
+
+# systemd OnCalendar for the refresh.
+opnsense_wan_usage_schedule: "*:0/15"

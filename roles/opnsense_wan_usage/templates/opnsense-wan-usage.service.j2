@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Write monthly WAN usage from OPNsense vnStat
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/opnsense-wan-usage/opnsense-wan-usage.py /usr/local/lib/opnsense-wan-usage/config.json
