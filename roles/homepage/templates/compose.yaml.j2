@@ -7,6 +7,10 @@ services:
     # Nothing in the container can gain privileges (setuid binaries etc.).
     security_opt:
       - no-new-privileges:true
+    # The image's ping is setuid, which no-new-privileges blocks; allow
+    # unprivileged ICMP for Homepage's group instead (ping status dots).
+    sysctls:
+      net.ipv4.ping_group_range: "{{ homepage_gid }} {{ homepage_gid }}"
     ports:
       - "{{ homepage_port }}:3000"
     volumes:
