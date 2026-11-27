@@ -1,0 +1,9 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart spotify-display
+  ansible.builtin.systemd:
+    name: spotify-display
+    state: restarted

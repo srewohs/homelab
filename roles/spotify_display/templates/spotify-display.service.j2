@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+[Unit]
+Description=spotify-display helper server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User={{ spotify_display_user }}
+Group={{ spotify_display_user }}
+EnvironmentFile={{ spotify_display_config_dir }}/env
+WorkingDirectory={{ spotify_display_install_dir }}/current/server
+ExecStart={{ spotify_display_install_dir }}/current/server/.venv/bin/uvicorn app.main:create_app --factory --host {{ spotify_display_listen_host }} --port {{ spotify_display_port }}
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ spotify_display_state_dir }}
+
+[Install]
+WantedBy=multi-user.target

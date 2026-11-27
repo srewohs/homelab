@@ -1,0 +1,29 @@
+---
+# Pinned uv release, used only to build the app's virtualenv. The checksum is
+# the one GitHub publishes next to the tarball.
+spotify_display_uv_version: "0.12.15"
+spotify_display_uv_sha256: "f97935763c04be3e692460a7aaeaaab8fc3b78fcf8b389da820b38ae7423a638"
+
+spotify_display_user: spotify-display
+spotify_display_install_dir: /opt/spotify-display
+spotify_display_state_dir: /var/lib/spotify-display
+spotify_display_config_dir: /etc/spotify-display
+spotify_display_listen_host: "0.0.0.0"
+spotify_display_port: 8000
+
+# POSIX TZ rule sent to the device, so its clock follows daylight saving while
+# offline.
+spotify_display_tz: "EST5EDT,M3.2.0,M11.1.0"
+
+# Where the controller keeps the release tarballs it builds with git archive.
+spotify_display_archive_cache: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/spotify-display-releases"
+
+# Secrets come from the vault. The role asserts they are set.
+spotify_display_client_secret: "{{ vault_spotify_display_client_secret | default('') }}"
+spotify_display_device_token: "{{ vault_spotify_display_device_token | default('') }}"
+spotify_display_sim_token: "{{ vault_spotify_display_sim_token | default('') }}"
+
+# Required, no defaults (the role asserts they are set):
+#   spotify_display_source_repo   path to a clone of the app's repo on the controller
+#   spotify_display_version       full 40-character commit to deploy from it
+#   spotify_display_client_id     Spotify app client ID (not a secret)

@@ -1,0 +1,8 @@
+---
+- name: Deploy the spotify-display helper server
+  hosts: spotify_display
+  become: false        # already root in LXC
+  roles:
+    - baseline
+    - disable_ipv6
+    - spotify_display

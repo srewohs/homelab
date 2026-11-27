@@ -1,0 +1,11 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# One-time Spotify login, run as root on this host. The callback on
+# 127.0.0.1:8888 can't reach this container from your browser, so paste the
+# redirect URL from the address bar when the script asks for it.
+set -eu
+set -a
+. {{ spotify_display_config_dir }}/env
+set +a
+cd {{ spotify_display_install_dir }}/current/server
+exec runuser -u {{ spotify_display_user }} -- .venv/bin/python -m app.login
