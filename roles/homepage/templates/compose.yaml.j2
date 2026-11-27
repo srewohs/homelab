@@ -4,6 +4,9 @@ services:
     image: "{{ homepage_image }}:{{ homepage_version }}@{{ homepage_digest }}"
     container_name: homepage
     restart: unless-stopped
+    # Nothing in the container can gain privileges (setuid binaries etc.).
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "{{ homepage_port }}:3000"
     volumes:
