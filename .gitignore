@@ -15,3 +15,4 @@ check-output/
 __pycache__/
 .vscode/
 *:Zone.Identifier
+.ansible/
