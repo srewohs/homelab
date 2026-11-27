@@ -14,3 +14,9 @@ docker_packages:
 docker_allowed_storage_drivers:
   - overlay2
   - overlayfs
+
+# Written to /etc/docker/daemon.json when not empty. Empty leaves any
+# existing file alone. Example, rotated and compressed container logs:
+#   docker_daemon_config:
+#     log-driver: local
+docker_daemon_config: {}

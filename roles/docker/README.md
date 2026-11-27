@@ -16,6 +16,7 @@ The container needs `nesting=1,keyctl=1` in its Proxmox features.
 | --- | --- | --- |
 | `docker_packages` | `docker-ce`, `docker-ce-cli`, `containerd.io`, buildx, compose plugins | Packages to install |
 | `docker_allowed_storage_drivers` | `overlay2`, `overlayfs` | Drivers accepted by the check. `overlayfs` is what the containerd image store reports |
+| `docker_daemon_config` | `{}` | Written to `/etc/docker/daemon.json` (Docker restarts on a change). Empty leaves the file alone |
 
 ## Example
 
