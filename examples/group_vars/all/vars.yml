@@ -53,6 +53,8 @@ pbs_host_backup_archives:
     path: /etc
   - name: share
     path: /tank/share
+  - name: netconf                      # net_config_pull's copies
+    path: /var/lib/net-config
 pbs_host_backup_include_dev:
   - /etc/pve
 pbs_host_backup_keyfile: /etc/pve/priv/storage/pbs.enc
@@ -62,3 +64,55 @@ pbs_host_backup_failure_webhook: "{{ vault_pbs_host_backup_webhook }}"
 etc_hosts_entries:
   - ip: 192.0.2.11
     names: [pbs.home.arpa, pbs]
+
+# --- net_config_pull (pve_nodes) --------------------------------------------
+net_config_pull_source_address: 192.0.2.2
+net_config_pull_before: [pbs-host-backup.service]
+net_config_pull_webhook: "{{ vault_pbs_host_backup_webhook }}"
+net_config_pull_devices:
+  - name: firewall
+    type: opnsense
+    host: 192.0.2.1
+    user: root
+    host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampl"
+  - name: switch
+    type: routeros
+    host: 192.0.2.4
+    user: net-config-pull
+    host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampm"
+
+# --- pbs_stale_check (pbs_servers) ------------------------------------------
+pbs_stale_check_datastores:
+  - name: main
+    path: /mnt/datastore/main
+pbs_stale_check_ignore: []             # e.g. "*/ct/999" for a removed guest
+pbs_stale_check_webhook: "{{ vault_pbs_host_backup_webhook }}"
+
+# authorized_keys role (playbooks/deploy-authorized-keys.yml): every device
+# that may log in as root. Keep the control node's own key in the list.
+authorized_keys_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample control-node
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampleX laptop
+
+# --- spotify_display (spotify_display) --------------------------------------
+spotify_display_source_repo: /home/me/projects/spotify-display
+spotify_display_version: 0123456789abcdef0123456789abcdef01234567
+spotify_display_client_id: 0123456789abcdef0123456789abcdef
+
+# --- vps_base, docker, compose_app (vps) ------------------------------------
+# provision-vps.yml = vps_base + baseline + docker; deploy-vps-apps.yml =
+# compose_app. In a real inventory these go in group_vars/vps/ and
+# host_vars/<host>/, since group_vars/all would also reach the lab.
+vps_base_admin_user: deploy
+vps_base_admin_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample control-node
+docker_daemon_config:
+  log-driver: local
+compose_app_apps:
+  - name: example
+    source_repo: /home/me/projects/example
+    version: 0123456789abcdef0123456789abcdef01234567
+    compose_file: deploy/compose.yaml
+    env:
+      API_TOKEN: "{{ vault_example_api_token }}"
+      TUNNEL_TOKEN: "{{ vault_example_tunnel_token }}"

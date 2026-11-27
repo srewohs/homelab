@@ -25,9 +25,27 @@ all:
           hosts:
             pi-sandbox:
               ansible_host: 192.0.2.14
-    # The Proxmox node itself, for pbs_host_backup only. Keep it in its own
-    # group so container playbooks never reach it.
+    # The Proxmox node itself, for its own roles only (pbs_host_backup,
+    # etc_hosts, net_config_pull). Keep it in its own group so container
+    # playbooks never reach it.
     pve_nodes:
       hosts:
         pve:
           ansible_host: 192.0.2.2
+    # The backup server, for pbs_stale_check only.
+    pbs_servers:
+      hosts:
+        pbs:
+          ansible_host: 192.0.2.11
+    # A small helper server for a Wi-Fi display (role spotify_display).
+    spotify_display:
+      hosts:
+        spotify-display:
+          ansible_host: 192.0.2.15
+    # Internet-facing hosts. Own group: lab playbooks never reach them, and
+    # they get vps_base's hardening. Log in as the admin user, not root.
+    vps:
+      hosts:
+        vps1:
+          ansible_host: 203.0.113.10
+          ansible_user: deploy
