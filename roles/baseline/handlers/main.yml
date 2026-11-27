@@ -7,3 +7,11 @@
 - name: Generate locales
   ansible.builtin.command: locale-gen
   changed_when: true
+
+# Restart, not reload: under socket activation (Debian 13's ssh.socket) a
+# reload makes sshd re-exec and try to bind port 22 itself, which fails.
+# KillMode=process keeps open sessions. try-restart does nothing when the
+# service isn't running; the next connection starts it with the new config.
+- name: Reload sshd
+  ansible.builtin.command: systemctl try-restart ssh.service
+  changed_when: true

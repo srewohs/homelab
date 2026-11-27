@@ -27,3 +27,14 @@ baseline_telegraf_influx_org: "homelab"
 baseline_telegraf_influx_bucket: "telegraf"
 # vault_influx_token lives in group_vars/all/vault.yml
 baseline_telegraf_influx_token: "{{ vault_influx_token | default('') }}"
+
+# SSH: key-only logins (a drop-in in sshd_config.d; root stays as the image
+# set it, usually key-only). Console access (pct enter, the Proxmox console)
+# doesn't use SSH and keeps working. Turn off for hosts whose own role
+# manages sshd (vps_base removes other drop-ins).
+baseline_ssh_key_only: true
+
+# Daily unattended upgrades from Debian's security repo only (not point
+# releases, not third-party repos such as Docker's), never rebooting. Turn
+# off for hosts whose own role manages unattended-upgrades.
+baseline_security_updates: true
