@@ -34,6 +34,8 @@ commits (`compose_app`), each reached through its own Cloudflare Tunnel.
 | [`traefik`](roles/traefik/README.md) | Reverse proxy with wildcard certificates via Cloudflare DNS |
 | [`samba`](roles/samba/README.md) | One locked-down SMB3 share, macOS-friendly, with an optional Time Machine share |
 | [`authorized_keys`](roles/authorized_keys/README.md) | One list of SSH public keys for every host, symlink-safe on a Proxmox node |
+| [`homepage`](roles/homepage/README.md) | Homepage dashboard under Docker Compose, configured entirely from variables |
+| [`adguard_rewrites`](roles/adguard_rewrites/README.md) | AdGuard Home DNS rewrites kept in sync with a list, through its API |
 | [`tailscale`](roles/tailscale/README.md) | Tailscale, logged in once, with a path for migrating a node's identity |
 | [`jellyfin`](roles/jellyfin/README.md) | Jellyfin with an Intel GPU passed into the container |
 | [`ai_stack`](roles/ai_stack/README.md) | Open WebUI and LiteLLM under Docker Compose |

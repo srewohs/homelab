@@ -42,3 +42,6 @@ vault_spotify_display_sim_token: "CHANGEME"      # openssl rand -hex 32
 # compose_app (one set per app, named in compose_app_apps)
 vault_example_api_token: "CHANGEME"
 vault_example_tunnel_token: "CHANGEME"           # Cloudflare Tunnel token
+
+# adguard_rewrites
+vault_adguard_password: "CHANGEME"

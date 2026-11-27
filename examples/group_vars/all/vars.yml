@@ -116,3 +116,22 @@ compose_app_apps:
     env:
       API_TOKEN: "{{ vault_example_api_token }}"
       TUNNEL_TOKEN: "{{ vault_example_tunnel_token }}"
+
+# --- homepage (dashboard) and adguard_rewrites (dns) -------------------------
+# One list of services can feed both: tiles are the entries with a group,
+# DNS rewrites the entries with dns + ip.
+lab_services:
+  - {name: Jellyfin, group: Media, dns: jellyfin, ip: 192.0.2.13, port: 8096, icon: jellyfin.svg, monitor: true,
+     widget: {type: jellyfin}, widget_secrets: {key: JELLYFIN_KEY}}
+  - {name: Router, group: Network, dns: router, ip: 192.0.2.1, scheme: https, monitor: true}
+homepage_domain: home.arpa
+homepage_allowed_hosts: [homepage.home.arpa:3000]
+homepage_groups:
+  - {name: Media, tab: Media, style: row, columns: 3}
+  - {name: Network, tab: Infrastructure, style: row, columns: 4}
+homepage_services: "{{ lab_services | selectattr('group', 'defined') | list }}"
+adguard_rewrites_url: http://192.0.2.53
+adguard_rewrites_username: admin
+adguard_rewrites_password: "{{ vault_adguard_password }}"
+adguard_rewrites_domain: home.arpa
+adguard_rewrites: "{{ lab_services | selectattr('dns', 'defined') | list }}"

@@ -49,3 +49,13 @@ all:
         vps1:
           ansible_host: 203.0.113.10
           ansible_user: deploy
+    # Homepage dashboard (role homepage).
+    dashboard:
+      hosts:
+        homepage:
+          ansible_host: 192.0.2.20
+    # AdGuard Home; adguard_rewrites only uses its API, from the controller.
+    dns:
+      hosts:
+        adguard:
+          ansible_host: 192.0.2.53
