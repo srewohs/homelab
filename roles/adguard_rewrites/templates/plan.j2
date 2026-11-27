@@ -1,0 +1,19 @@
+{% set suffix = '.' ~ adguard_rewrites_domain %}
+{% set wanted = {} %}
+{% for r in adguard_rewrites %}{% set _ = wanted.update({(r.dns | default(r.name)) ~ suffix: r.ip}) %}{% endfor %}
+{% set current = adguard_rewrites_current.json %}
+{% set ns = namespace(delete=[], add=[], unlisted=[], pairs=[]) %}
+{% for c in current %}
+{% set ns.pairs = ns.pairs + [c.domain ~ '|' ~ c.answer] %}
+{% if c.domain in wanted %}
+{% if c.answer != wanted[c.domain] %}{% set ns.delete = ns.delete + [{'domain': c.domain, 'answer': c.answer}] %}{% endif %}
+{% elif c.domain.endswith(suffix) %}
+{% if adguard_rewrites_prune %}{% set ns.delete = ns.delete + [{'domain': c.domain, 'answer': c.answer}] %}{% else %}{% set ns.unlisted = ns.unlisted + [c.domain ~ ' -> ' ~ c.answer] %}{% endif %}
+{% endif %}
+{% endfor %}
+{% for d, ip in wanted.items() %}
+{% if (d ~ '|' ~ ip) not in ns.pairs %}{% set ns.add = ns.add + [{'domain': d, 'answer': ip}] %}{% endif %}
+{% endfor %}
+delete: {{ ns.delete | to_json }}
+add: {{ ns.add | to_json }}
+unlisted: {{ ns.unlisted | to_json }}

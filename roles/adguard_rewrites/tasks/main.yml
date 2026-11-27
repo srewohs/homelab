@@ -1,0 +1,77 @@
+---
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - adguard_rewrites_url | length > 0
+      - adguard_rewrites_username | length > 0
+      - adguard_rewrites_password | length > 0
+      - adguard_rewrites | length > 0
+      - adguard_rewrites | selectattr('ip', 'undefined') | list | length == 0
+      - adguard_rewrites_names | unique | length == adguard_rewrites | length
+    fail_msg: >-
+      Set adguard_rewrites_url, _username, _password and a non-empty
+      adguard_rewrites list with unique names. See
+      roles/adguard_rewrites/README.md.
+    quiet: true
+  vars:
+    adguard_rewrites_names: >-
+      {{ (adguard_rewrites | selectattr('dns', 'defined') | map(attribute='dns') | list)
+         + (adguard_rewrites | selectattr('dns', 'undefined') | map(attribute='name') | list) }}
+  delegate_to: localhost
+  run_once: true
+
+- name: Read current rewrites
+  ansible.builtin.uri:
+    url: "{{ adguard_rewrites_url }}/control/rewrite/list"
+    url_username: "{{ adguard_rewrites_username }}"
+    url_password: "{{ adguard_rewrites_password }}"
+    force_basic_auth: true
+  register: adguard_rewrites_current
+  check_mode: false
+  delegate_to: localhost
+  run_once: true
+
+- name: Work out the changes
+  ansible.builtin.set_fact:
+    adguard_rewrites_plan: "{{ lookup('ansible.builtin.template', 'plan.j2') | from_yaml }}"
+  delegate_to: localhost
+  run_once: true
+
+- name: Show the changes
+  ansible.builtin.debug:
+    msg:
+      delete: "{{ adguard_rewrites_plan.delete }}"
+      add: "{{ adguard_rewrites_plan.add }}"
+      unlisted (kept): "{{ adguard_rewrites_plan.unlisted }}"
+  delegate_to: localhost
+  run_once: true
+
+# A changed answer is a delete plus an add; adding first would leave two
+# answers for the name.
+- name: Delete rewrites
+  ansible.builtin.uri:
+    url: "{{ adguard_rewrites_url }}/control/rewrite/delete"
+    method: POST
+    url_username: "{{ adguard_rewrites_username }}"
+    url_password: "{{ adguard_rewrites_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ item }}"
+  loop: "{{ adguard_rewrites_plan.delete }}"
+  changed_when: true
+  delegate_to: localhost
+  run_once: true
+
+- name: Add rewrites
+  ansible.builtin.uri:
+    url: "{{ adguard_rewrites_url }}/control/rewrite/add"
+    method: POST
+    url_username: "{{ adguard_rewrites_username }}"
+    url_password: "{{ adguard_rewrites_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ item }}"
+  loop: "{{ adguard_rewrites_plan.add }}"
+  changed_when: true
+  delegate_to: localhost
+  run_once: true

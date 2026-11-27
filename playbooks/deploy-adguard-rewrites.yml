@@ -1,0 +1,7 @@
+---
+# Talks to AdGuard's API from the controller; the dns host needs no SSH.
+- name: Sync AdGuard DNS rewrites
+  hosts: dns
+  gather_facts: false
+  roles:
+    - adguard_rewrites

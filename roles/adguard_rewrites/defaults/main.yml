@@ -1,0 +1,19 @@
+---
+# AdGuard Home DNS rewrites, kept in sync through its API. Runs on the
+# controller (every task is delegated to localhost), so AdGuard's host
+# needs no SSH access.
+
+# AdGuard's web address, e.g. http://192.0.2.53. Required.
+adguard_rewrites_url: ""
+adguard_rewrites_username: ""
+adguard_rewrites_password: ""     # from the vault
+
+# Wanted rewrites: {name, ip}, or {dns, ip} (dns wins, so a list of services
+# with display names can be passed as is). Domain: name + "." + domain.
+adguard_rewrites: []
+adguard_rewrites_domain: home.arpa
+
+# true deletes rewrites under adguard_rewrites_domain that aren't listed.
+# Off by default: until the list is complete, unlisted entries are only
+# reported.
+adguard_rewrites_prune: false
