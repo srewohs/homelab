@@ -1,0 +1,57 @@
+---
+# Homepage (https://gethomepage.dev) under Docker Compose, configured
+# entirely from variables. Pinned by tag and digest; upgrading is a change
+# to both, from the release's GHCR manifest.
+homepage_image: ghcr.io/gethomepage/homepage
+homepage_version: v2.8.0
+homepage_digest: sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+
+homepage_dir: /opt/homepage
+homepage_port: 3000
+homepage_uid: 1000
+homepage_gid: 1000
+
+# Host headers Homepage answers to (HOMEPAGE_ALLOWED_HOSTS). Required.
+#   - homepage.home.arpa:3000
+#   - 192.0.2.20:3000
+homepage_allowed_hosts: []
+
+# Env file with HOMEPAGE_VAR_* secrets, referenced from widgets as
+# {{HOMEPAGE_VAR_NAME}}. The role never writes it: put it on the host
+# yourself (root, mode 600). The role asserts it exists.
+homepage_env_file: "{{ homepage_dir }}/homepage.env"
+
+# Domain appended to a service's `dns` name to build its default URL.
+homepage_domain: home.arpa
+
+# Sections, in display order. Each: name, plus any Homepage layout option
+# (tab, style, columns, icon, header). See README.md.
+homepage_groups: []
+
+# Services (tiles). Required. Each: name, group (from homepage_groups), and
+# either href or dns (+ port, scheme, path). Optional: description, icon,
+# monitor (true: HTTP check of the URL), ping (true: ping the dns name),
+# widget (dict passed to Homepage; url defaults to the service URL),
+# widget_secrets (field: ENV_SUFFIX, rendered as {{HOMEPAGE_VAR_ENV_SUFFIX}}).
+homepage_services: []
+
+# Passed through to settings.yaml (title, theme, color, ...); the layout
+# block is built from homepage_groups.
+homepage_settings: {}
+
+# Info widgets across the top, and bookmarks, in Homepage's own format.
+homepage_widgets: []
+homepage_bookmarks: []
+
+homepage_custom_css: ""
+
+# Small static files served by Homepage itself at /images/local/<name>
+# (for example an HTML wrapper for an iframe widget): {name: content}.
+homepage_extra_files: {}
+
+# Proxmox nodes for per-tile CPU/memory (proxmox.yaml). Each: name (the
+# node name), url, token (user@realm!tokenid), secret_env (the token secret
+# is HOMEPAGE_VAR_<secret_env> in the env file). A service then sets
+# proxmox_vmid (and proxmox_type: lxc for containers; proxmox_node defaults
+# to the first node). The token needs VM.Audit and Sys.Audit.
+homepage_proxmox_nodes: []

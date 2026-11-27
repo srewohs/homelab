@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+{% set layout = {} %}
+{% for g in homepage_groups if g.parent is not defined %}
+{% set opts = g | dict2items | rejectattr('key', 'in', ['name', 'parent']) | items2dict %}
+{% for c in homepage_groups if c.parent is defined and c.parent == g.name %}
+{% set _ = opts.update({c.name: (c | dict2items | rejectattr('key', 'in', ['name', 'parent']) | items2dict)}) %}
+{% endfor %}
+{% set _ = layout.update({g.name: opts}) %}
+{% endfor %}
+{{ homepage_settings | combine({'layout': layout}) | to_nice_yaml(indent=2, sort_keys=false) }}

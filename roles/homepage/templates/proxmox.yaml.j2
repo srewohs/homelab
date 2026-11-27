@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+{% for n in homepage_proxmox_nodes %}
+{{ n.name | to_json }}:
+  url: {{ n.url | to_json }}
+  token: {{ n.token | to_json }}
+  secret: "{{ '{{' }}HOMEPAGE_VAR_{{ n.secret_env }}{{ '}}' }}"
+{% else %}
+{}
+{% endfor %}

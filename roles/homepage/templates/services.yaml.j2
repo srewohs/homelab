@@ -1,0 +1,49 @@
+# {{ ansible_managed }}
+{% macro url(s) -%}
+{{ s.href if s.href is defined else (s.scheme | default('http')) ~ '://' ~ s.dns ~ '.' ~ homepage_domain ~ ((':' ~ s.port) if s.port is defined else '') ~ (s.path | default('')) }}
+{%- endmacro %}
+{% macro tiles(gname, indent) %}
+{% for s in homepage_services if s.group == gname %}
+{{ indent }}- {{ s.name | to_json }}:
+{% if (s.web | default(true)) and (s.href is defined or s.dns is defined) %}
+{{ indent }}    href: {{ url(s) | to_json }}
+{% endif %}
+{% for k in ['description', 'icon'] if s[k] is defined %}
+{{ indent }}    {{ k }}: {{ s[k] | to_json }}
+{% endfor %}
+{% if s.monitor | default(false) %}
+{{ indent }}    siteMonitor: {{ url(s) | to_json }}
+{% endif %}
+{% if s.ping | default(false) %}
+{{ indent }}    ping: {{ (s.dns ~ '.' ~ homepage_domain) | to_json }}
+{% endif %}
+{% if s.proxmox_vmid is defined %}
+{{ indent }}    proxmoxNode: {{ (s.proxmox_node | default(homepage_proxmox_nodes[0].name)) | to_json }}
+{{ indent }}    proxmoxVMID: {{ s.proxmox_vmid }}
+{{ indent }}    proxmoxType: {{ s.proxmox_type | default('qemu') | to_json }}
+{% endif %}
+{% if s.widget is defined %}
+{{ indent }}    widget:
+{% for k, v in (({'url': url(s)} if (s.href is defined or s.dns is defined) else {}) | combine(s.widget)).items() %}
+{{ indent }}      {{ k }}: {{ v | to_json }}
+{% endfor %}
+{% for k, env in (s.widget_secrets | default({})).items() %}
+{{ indent }}      {{ k }}: "{{ '{{' }}HOMEPAGE_VAR_{{ env }}{{ '}}' }}"
+{% endfor %}
+{% if s.widget_secret_headers is defined %}
+{{ indent }}      headers:
+{% for k, env in s.widget_secret_headers.items() %}
+{{ indent }}        {{ k | to_json }}: "{{ '{{' }}HOMEPAGE_VAR_{{ env }}{{ '}}' }}"
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endmacro %}
+{% for g in homepage_groups if g.parent is not defined %}
+- {{ g.name | to_json }}:
+{{ tiles(g.name, '    ') }}
+{%- for c in homepage_groups if c.parent is defined and c.parent == g.name %}
+    - {{ c.name | to_json }}:
+{{ tiles(c.name, '        ') }}
+{%- endfor %}
+{% endfor %}

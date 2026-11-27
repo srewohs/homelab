@@ -1,0 +1,8 @@
+---
+# Homepage reads services/widgets/bookmarks on each request, but settings
+# (layout, theme) are cached until a restart.
+- name: Restart homepage
+  community.docker.docker_compose_v2:
+    project_src: "{{ homepage_dir }}"
+    services: [homepage]
+    state: restarted

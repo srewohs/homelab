@@ -1,0 +1,7 @@
+---
+- name: Deploy Homepage
+  hosts: dashboard
+  roles:
+    - baseline
+    - docker
+    - homepage

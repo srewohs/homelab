@@ -1,0 +1,111 @@
+---
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - homepage_allowed_hosts | length > 0
+      - homepage_services | length > 0
+      - homepage_groups | length > 0
+      - homepage_digest is match('^sha256:[0-9a-f]{64}$')
+      - homepage_groups | selectattr('parent', 'defined') | map(attribute='parent') | reject('in', homepage_groups | selectattr('parent', 'undefined') | map(attribute='name')) | list | length == 0
+      - homepage_services | rejectattr('group', 'in', homepage_groups | map(attribute='name')) | list | length == 0
+      - homepage_services | selectattr('href', 'undefined') | selectattr('dns', 'undefined') | selectattr('widget', 'undefined') | list | length == 0
+      - homepage_services | selectattr('proxmox_vmid', 'defined') | list | length == 0 or homepage_proxmox_nodes | length > 0
+    fail_msg: >-
+      Set homepage_allowed_hosts, homepage_groups and homepage_services; every
+      service needs a group from homepage_groups and an href, dns name or
+      widget; proxmox_vmid needs homepage_proxmox_nodes. See
+      roles/homepage/README.md.
+    quiet: true
+
+- name: Check the env file is on the host
+  ansible.builtin.stat:
+    path: "{{ homepage_env_file }}"
+  register: homepage_env_stat
+
+- name: Fail without the env file
+  ansible.builtin.assert:
+    that:
+      - homepage_env_stat.stat.exists
+      - homepage_env_stat.stat.mode == '0600'
+    fail_msg: >-
+      {{ homepage_env_file }} must exist with mode 600 (HOMEPAGE_VAR_*
+      secrets). The role doesn't write it; put it there first.
+    quiet: true
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ homepage_uid }}"
+    group: "{{ homepage_gid }}"
+    mode: "0755"
+  loop:
+    - "{{ homepage_dir }}"
+    - "{{ homepage_dir }}/config"
+    - "{{ homepage_dir }}/public"
+
+- name: Write config files
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ homepage_dir }}/config/{{ item.dest }}"
+    owner: "{{ homepage_uid }}"
+    group: "{{ homepage_gid }}"
+    mode: "0644"
+  loop:
+    - { src: services.yaml.j2, dest: services.yaml }
+    - { src: settings.yaml.j2, dest: settings.yaml }
+    - { src: proxmox.yaml.j2, dest: proxmox.yaml }
+  notify: Restart homepage
+
+- name: Write widgets, bookmarks and empty integration files
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ homepage_dir }}/config/{{ item.dest }}"
+    owner: "{{ homepage_uid }}"
+    group: "{{ homepage_gid }}"
+    mode: "0644"
+  loop:
+    - { dest: widgets.yaml, content: "{{ homepage_widgets | to_nice_yaml(indent=2, sort_keys=false) if homepage_widgets else '[]\n' }}" }
+    - { dest: bookmarks.yaml, content: "{{ homepage_bookmarks | to_nice_yaml(indent=2, sort_keys=false) if homepage_bookmarks else '[]\n' }}" }
+    - { dest: docker.yaml, content: "{}\n" }
+    - { dest: kubernetes.yaml, content: "{}\n" }
+    - { dest: custom.css, content: "{{ homepage_custom_css }}" }
+    - { dest: custom.js, content: "" }
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart homepage
+
+- name: Write extra static files
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "{{ homepage_dir }}/public/{{ item.key }}"
+    owner: "{{ homepage_uid }}"
+    group: "{{ homepage_gid }}"
+    mode: "0644"
+  loop: "{{ homepage_extra_files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ homepage_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start homepage
+  community.docker.docker_compose_v2:
+    project_src: "{{ homepage_dir }}"
+    state: present
+    wait: true
+    wait_timeout: 120
+
+- name: Wait for Homepage to answer
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ homepage_port }}/api/healthcheck"
+  register: homepage_health
+  until: homepage_health.status == 200
+  retries: 20
+  delay: 3
+  when: not ansible_check_mode
