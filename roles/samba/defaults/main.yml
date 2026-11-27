@@ -17,3 +17,16 @@ samba_users: []
 #   - 127.0.0.1
 #   - 192.0.2.0/24
 samba_hosts_allow: []
+
+# macOS clients: Apple's SMB extensions (vfs_fruit) for every share, so
+# Finder metadata and resource forks land in xattrs instead of ._ files.
+# Harmless for Windows and Linux clients.
+samba_macos: true
+
+# Optional Time Machine share for one user. Off while the path is empty.
+# The path should be its own dataset with a quota; max size is what macOS
+# is told, so set it at or below the quota.
+samba_timemachine_path: ""
+samba_timemachine_share_name: timemachine
+samba_timemachine_user: ""        # must be one of samba_users
+samba_timemachine_max_size: 1T

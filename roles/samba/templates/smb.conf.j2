@@ -2,6 +2,7 @@
    server min protocol = SMB3_11
    smb encrypt = required
    disable netbios = yes
+   smb ports = 445
    restrict anonymous = 2
    map to guest = never
    bind interfaces only = yes
@@ -11,6 +12,15 @@
    load printers = no
    printcap name = /dev/null
    disable spoolss = yes
+{% if samba_macos %}
+   vfs objects = catia fruit streams_xattr
+   fruit:metadata = stream
+   fruit:model = MacSamba
+   fruit:posix_rename = yes
+   fruit:veto_appledouble = no
+   fruit:wipe_intentionally_left_blank_rfork = yes
+   fruit:delete_empty_adfiles = yes
+{% endif %}
 
 [{{ samba_share_name }}]
    path = {{ samba_share_path }}
@@ -22,3 +32,15 @@
    force directory mode = 0770
    browseable = yes
    read only = no
+{% if samba_timemachine_path %}
+
+[{{ samba_timemachine_share_name }}]
+   path = {{ samba_timemachine_path }}
+   valid users = {{ samba_timemachine_user }}
+   create mask = 0600
+   directory mask = 0700
+   browseable = yes
+   read only = no
+   fruit:time machine = yes
+   fruit:time machine max size = {{ samba_timemachine_max_size }}
+{% endif %}

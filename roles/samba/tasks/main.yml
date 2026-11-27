@@ -3,9 +3,12 @@
     that:
       - samba_users | length > 0
       - samba_hosts_allow | length > 0
+      - not samba_timemachine_path or samba_macos
+      - not samba_timemachine_path or samba_timemachine_user in (samba_users | map(attribute='name'))
     fail_msg: >-
-      Set samba_users and samba_hosts_allow in inventory vars. See
-      roles/samba/README.md.
+      Set samba_users and samba_hosts_allow in inventory vars. A Time
+      Machine share also needs samba_macos and a samba_timemachine_user
+      from samba_users. See roles/samba/README.md.
     quiet: true
 
 - name: Install samba
@@ -70,6 +73,15 @@
     state: directory
     group: "{{ samba_share_group }}"
     mode: "2770"
+
+- name: Set Time Machine directory ownership and mode
+  ansible.builtin.file:
+    path: "{{ samba_timemachine_path }}"
+    state: directory
+    owner: "{{ samba_timemachine_user }}"
+    group: "{{ samba_share_group }}"
+    mode: "0700"
+  when: samba_timemachine_path | length > 0
 
 - name: Enable and start smbd
   ansible.builtin.systemd:
