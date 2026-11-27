@@ -1,0 +1,38 @@
+---
+# Base setup for an internet-facing Debian host (a VPS), on top of
+# `baseline`. Lab containers don't get this role: they sit behind OPNsense
+# and are managed as root over the LAN.
+
+# The one login user. Ansible connects as this user after the first run, and
+# it is the only user sshd lets in.
+vps_base_admin_user: deploy
+# Public keys for vps_base_admin_user. Required: the role asserts at least one.
+vps_base_admin_keys: []
+
+vps_base_ssh_port: 22
+# New SSH connections allowed per source address and minute before it is
+# dropped (nftables). Ansible reuses one connection, so this can be low.
+vps_base_ssh_rate_per_minute: 10
+vps_base_ssh_rate_burst: 20
+# Extra TCP ports to open, for example [80, 443] for a reverse proxy. Apps
+# behind a Cloudflare Tunnel need none: cloudflared only connects out.
+vps_base_extra_tcp_ports: []
+
+# Replace the provider's apt mirror with Debian's CDN. Set to false to keep
+# whatever the image came with.
+vps_base_manage_apt_sources: true
+vps_base_apt_mirror: http://deb.debian.org/debian
+
+# Security updates install daily; the host reboots at this time (UTC) when an
+# update needs it. Containers with a restart policy come back on their own.
+vps_base_auto_reboot: true
+vps_base_auto_reboot_time: "04:00"
+
+# Provider images often ship cloud-init. After the first boot it can only
+# undo things (hostname, SSH keys, network config), so it is turned off.
+# The network config it wrote stays in place.
+vps_base_disable_cloud_init: true
+
+# Swap file size in MiB; 0 for none.
+vps_base_swap_mb: 2048
+vps_base_swappiness: 10

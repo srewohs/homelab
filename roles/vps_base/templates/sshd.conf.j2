@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# The only sshd drop-in on this host: vps_base removes any others, since
+# sshd keeps the first value it reads.
+Port {{ vps_base_ssh_port }}
+AllowUsers {{ vps_base_admin_user }}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+MaxAuthTries 3
+LoginGraceTime 20
+X11Forwarding no
+AllowAgentForwarding no

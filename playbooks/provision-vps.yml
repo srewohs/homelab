@@ -1,0 +1,14 @@
+# Base setup for internet-facing hosts in the `vps` group.
+#
+# First run on a fresh host, as root (the admin user doesn't exist yet):
+#   ansible-playbook playbooks/provision-vps.yml -l <host> -e ansible_user=root
+# It must be -e, not -u: an inventory/group variable beats -u.
+# Every run after that, as the admin user from group_vars:
+#   ansible-playbook playbooks/provision-vps.yml -l <host>
+- name: Provision VPS hosts
+  hosts: vps
+  become: true
+  roles:
+    - vps_base
+    - baseline
+    - docker

@@ -1,0 +1,11 @@
+---
+# sshd -t first: a reload with a broken config would fail, and the next
+# restart (or reboot) would leave the host without SSH.
+- name: Reload sshd
+  ansible.builtin.shell: sshd -t && systemctl reload ssh
+  changed_when: true
+
+- name: Reload nftables
+  ansible.builtin.systemd:
+    name: nftables
+    state: reloaded

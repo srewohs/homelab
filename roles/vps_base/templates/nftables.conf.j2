@@ -1,0 +1,45 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+#
+# Deliberately NOT `flush ruleset` (Debian's stock file has one). Docker
+# programs its rules through iptables-nft, so they live in nftables too, and
+# flushing everything on a reload would cut container networking until
+# Docker restarted. Only this role's table is replaced. Create-then-delete
+# drops the table if it exists without failing on a fresh boot.
+table inet vps_base
+delete table inet vps_base
+
+table inet vps_base {
+  # Per-source rate limit for new SSH connections.
+  set ssh_meter_v4 {
+    type ipv4_addr
+    flags dynamic
+    timeout 10m
+  }
+  set ssh_meter_v6 {
+    type ipv6_addr
+    flags dynamic
+    timeout 10m
+  }
+
+  # Only the input hook. Forwarded container traffic is Docker's business,
+  # and containers publish no host ports, so nothing reaches them from here.
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iif lo accept
+    ct state established,related accept
+    ct state invalid drop
+
+    meta l4proto icmp accept
+    # IPv6 needs ICMPv6 (neighbour discovery) to work at all.
+    meta l4proto ipv6-icmp accept
+
+    tcp dport {{ vps_base_ssh_port }} ct state new meta nfproto ipv4 add @ssh_meter_v4 { ip saddr limit rate over {{ vps_base_ssh_rate_per_minute }}/minute burst {{ vps_base_ssh_rate_burst }} packets } drop
+    tcp dport {{ vps_base_ssh_port }} ct state new meta nfproto ipv6 add @ssh_meter_v6 { ip6 saddr limit rate over {{ vps_base_ssh_rate_per_minute }}/minute burst {{ vps_base_ssh_rate_burst }} packets } drop
+    tcp dport {{ vps_base_ssh_port }} accept
+{% for port in vps_base_extra_tcp_ports %}
+    tcp dport {{ port }} accept
+{% endfor %}
+  }
+}

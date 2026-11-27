@@ -1,0 +1,215 @@
+---
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - vps_base_admin_keys | length > 0
+      - vps_base_admin_user != 'root'
+    fail_msg: >-
+      Set vps_base_admin_keys (at least one public key) and a non-root
+      vps_base_admin_user. Without them this role would lock everyone out.
+    quiet: true
+
+# --- apt ------------------------------------------------------------------
+
+# Minimal images ship without python3-apt, and the apt module can't run in
+# check mode without it. Installed with apt-get so the first real run works;
+# a check run on such a host stops at the first apt task.
+- name: Look for python3-apt
+  ansible.builtin.stat:
+    path: /usr/share/doc/python3-apt
+  register: vps_base_python_apt
+
+- name: Install python3-apt
+  ansible.builtin.shell: apt-get update -q && apt-get install -y -q python3-apt
+  when: not vps_base_python_apt.stat.exists
+
+- name: Write Debian apt sources
+  ansible.builtin.template:
+    src: debian.sources.j2
+    dest: /etc/apt/sources.list.d/debian.sources
+    mode: "0644"
+  when: vps_base_manage_apt_sources
+  register: vps_base_sources
+
+- name: Remove the old one-line sources.list
+  ansible.builtin.file:
+    path: /etc/apt/sources.list
+    state: absent
+  when: vps_base_manage_apt_sources
+  register: vps_base_sources_list
+
+- name: Refresh the apt cache after a sources change
+  ansible.builtin.apt:
+    update_cache: true
+  when: vps_base_sources is changed or vps_base_sources_list is changed
+
+- name: Install packages
+  ansible.builtin.apt:
+    name:
+      - sudo
+      - nftables
+      - unattended-upgrades
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# --- admin user -----------------------------------------------------------
+
+- name: Create the admin user
+  ansible.builtin.user:
+    name: "{{ vps_base_admin_user }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+    password: "!"           # locked: key login only
+    update_password: on_create
+
+- name: Install the admin user's keys
+  ansible.posix.authorized_key:
+    user: "{{ vps_base_admin_user }}"
+    key: "{{ vps_base_admin_keys | join('\n') }}"
+    exclusive: true
+  # On a first check run the user doesn't exist yet, so the lookup fails.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Give the admin user passwordless sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ vps_base_admin_user }}"
+    content: "{{ vps_base_admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: visudo -cf %s
+
+# Before sshd stops accepting root, prove the admin user can log in and
+# sudo, with the controller's own SSH. A failure here leaves root login as
+# it was, so the run can be fixed and repeated.
+- name: Prove the admin user can log in and sudo
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=yes
+      - -p
+      - "{{ vps_base_ssh_port }}"
+      - "{{ vps_base_admin_user }}@{{ ansible_host }}"
+      - sudo -n true
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when: not ansible_check_mode
+
+# --- sshd -----------------------------------------------------------------
+
+# sshd takes the first value it reads for most settings, and the drop-in
+# directory is read in name order, so a bootstrap file named 00-* would
+# override this one. Remove anything else in the directory.
+- name: Find other sshd drop-ins
+  ansible.builtin.find:
+    paths: /etc/ssh/sshd_config.d
+    patterns: "*.conf"
+    excludes: "10-vps-base.conf"
+  register: vps_base_sshd_dropins
+
+- name: Remove other sshd drop-ins
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ vps_base_sshd_dropins.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  notify: Reload sshd
+
+- name: Write the sshd hardening drop-in
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-vps-base.conf
+    mode: "0644"
+  notify: Reload sshd
+
+# --- firewall -------------------------------------------------------------
+
+- name: Write the nftables ruleset
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0755"
+    validate: nft -c -f %s
+  notify: Reload nftables
+
+- name: Enable nftables at boot
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+
+# --- updates --------------------------------------------------------------
+
+- name: Turn on daily unattended upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      // Managed by Ansible (vps_base).
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Configure unattended upgrade reboots
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52vps-base
+    mode: "0644"
+    content: |
+      // Managed by Ansible (vps_base). Origins stay Debian's default
+      // (security updates only).
+      Unattended-Upgrade::Automatic-Reboot "{{ vps_base_auto_reboot | lower }}";
+      Unattended-Upgrade::Automatic-Reboot-Time "{{ vps_base_auto_reboot_time }}";
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+
+# --- cloud-init -----------------------------------------------------------
+
+- name: Disable cloud-init
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud-init.disabled
+    content: "Disabled by Ansible (vps_base) after the first boot.\n"
+    mode: "0644"
+  when: vps_base_disable_cloud_init
+
+# --- swap -----------------------------------------------------------------
+
+- name: Create the swap file
+  ansible.builtin.command:
+    cmd: "dd if=/dev/zero of=/swapfile bs=1M count={{ vps_base_swap_mb }}"
+    creates: /swapfile
+  when: vps_base_swap_mb | int > 0
+  register: vps_base_swapfile
+
+- name: Restrict the swap file
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+  when: vps_base_swap_mb | int > 0 and not ansible_check_mode
+
+- name: Format the swap file
+  ansible.builtin.command: mkswap /swapfile
+  when: vps_base_swapfile is changed
+
+- name: Add the swap file to fstab
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+  when: vps_base_swap_mb | int > 0
+
+- name: Turn the swap file on
+  ansible.builtin.command: swapon /swapfile
+  when: vps_base_swapfile is changed
+
+- name: Set swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ vps_base_swappiness }}"
+    sysctl_file: /etc/sysctl.d/60-vps-base.conf
+  when: vps_base_swap_mb | int > 0
