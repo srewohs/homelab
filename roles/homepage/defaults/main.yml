@@ -17,9 +17,14 @@ homepage_gid: 1000
 homepage_allowed_hosts: []
 
 # Env file with HOMEPAGE_VAR_* secrets, referenced from widgets as
-# {{HOMEPAGE_VAR_NAME}}. The role never writes it: put it on the host
-# yourself (root, mode 600). The role asserts it exists.
+# {{HOMEPAGE_VAR_NAME}}. Root, mode 600.
 homepage_env_file: "{{ homepage_dir }}/homepage.env"
+
+# Secrets for the env file, {NAME: value}, written as HOMEPAGE_VAR_NAME
+# (keep the values in a vault). When set, the role owns the env file and
+# rewrites it from this dict; when empty, the role leaves the file alone and
+# only asserts it exists with mode 600.
+homepage_secrets: {}
 
 # Domain appended to a service's `dns` name to build its default URL.
 homepage_domain: home.arpa

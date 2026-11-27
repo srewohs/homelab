@@ -17,10 +17,47 @@
       roles/homepage/README.md.
     quiet: true
 
+- name: Check secret names and values
+  ansible.builtin.assert:
+    that:
+      - homepage_secrets.keys() | reject('match', '^[A-Z0-9_]+$') | list | length == 0
+      - homepage_secrets.values() | map('string') | select('search', "['\\n]") | list | length == 0
+    fail_msg: >-
+      homepage_secrets keys must be upper-case NAME (written as
+      HOMEPAGE_VAR_NAME), and values can't contain a single quote or newline.
+    quiet: true
+  when: homepage_secrets | length > 0
+  no_log: true
+
+- name: Create the project directory
+  ansible.builtin.file:
+    path: "{{ homepage_dir }}"
+    state: directory
+    owner: "{{ homepage_uid }}"
+    group: "{{ homepage_gid }}"
+    mode: "0755"
+
+# Single-quoted values are taken literally by Compose (no ${} interpolation).
+- name: Write the env file
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (role homepage, homepage_secrets). Do not edit here.
+      {% for k, v in homepage_secrets | dictsort %}
+      HOMEPAGE_VAR_{{ k }}='{{ v }}'
+      {% endfor %}
+    dest: "{{ homepage_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: homepage_secrets | length > 0
+  register: homepage_env_written
+  no_log: true
+
 - name: Check the env file is on the host
   ansible.builtin.stat:
     path: "{{ homepage_env_file }}"
   register: homepage_env_stat
+  when: homepage_secrets | length == 0
 
 - name: Fail without the env file
   ansible.builtin.assert:
@@ -29,8 +66,9 @@
       - homepage_env_stat.stat.mode == '0600'
     fail_msg: >-
       {{ homepage_env_file }} must exist with mode 600 (HOMEPAGE_VAR_*
-      secrets). The role doesn't write it; put it there first.
+      secrets), or set homepage_secrets so the role writes it.
     quiet: true
+  when: homepage_secrets | length == 0
 
 - name: Create directories
   ansible.builtin.file:
@@ -98,6 +136,9 @@
   community.docker.docker_compose_v2:
     project_src: "{{ homepage_dir }}"
     state: present
+    # A restart keeps the old environment; a changed env file needs a new
+    # container.
+    recreate: "{{ 'always' if homepage_env_written is changed else 'auto' }}"
     wait: true
     wait_timeout: 120
 

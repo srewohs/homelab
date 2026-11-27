@@ -42,7 +42,8 @@ fed by the Sonarr and Radarr tiles).
 | `homepage_port` | `3000` | Published port |
 | `homepage_uid` / `homepage_gid` | `1000` | `PUID`/`PGID`; owner of `config/` |
 | `homepage_allowed_hosts` | `[]`, required | `HOMEPAGE_ALLOWED_HOSTS`, as `host:port` where a port is used |
-| `homepage_env_file` | `<dir>/homepage.env` | `HOMEPAGE_VAR_*` secrets. Must exist, mode 600 |
+| `homepage_env_file` | `<dir>/homepage.env` | `HOMEPAGE_VAR_*` secrets, root, mode 600 |
+| `homepage_secrets` | `{}` | `{NAME: value}` (from a vault), written to the env file as `HOMEPAGE_VAR_NAME`. Empty: the role leaves the env file alone and asserts it exists |
 | `homepage_domain` | `home.arpa` | Domain for `dns` names |
 | `homepage_groups` | `[]`, required | Sections in order: `name` plus layout options (`tab`, `style`, `columns`, `icon`, `header`). `parent: <name>` nests a section inside a top-level one (one level), laid out by the parent's `columns` |
 | `homepage_services` | `[]`, required | Tiles, see above |
@@ -53,8 +54,8 @@ fed by the Sonarr and Radarr tiles).
 | `homepage_proxmox_nodes` | `[]` | `{name, url, token, secret_env}` per node, for `proxmox.yaml`. The token needs `VM.Audit` and `Sys.Audit` |
 
 The role asserts the required lists, that every service's group exists and
-that it has a link source, the digest format, and that the env file exists
-with mode 600.
+that it has a link source, the digest format, and, unless `homepage_secrets`
+is set, that the env file exists with mode 600.
 
 `HOMEPAGE_ALLOWED_HOSTS` is set in the compose file and overrides any value
 in the env file.
