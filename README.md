@@ -28,7 +28,7 @@ commits (`compose_app`), each reached through its own Cloudflare Tunnel.
 
 | Role | Purpose |
 | --- | --- |
-| [`baseline`](roles/baseline/README.md) | Packages, timezone, locale, optional Telegraf. Applied to every container |
+| [`baseline`](roles/baseline/README.md) | Packages, timezone, locale, key-only SSH, security updates, optional Telegraf. In each container playbook; `deploy-baseline.yml` applies it alone to the `baseline_only` group |
 | [`disable_ipv6`](roles/disable_ipv6/README.md) | Turn off IPv6 in containers with no working v6 route |
 | [`docker`](roles/docker/README.md) | Docker Engine, refusing to run on the `vfs` storage driver |
 | [`traefik`](roles/traefik/README.md) | Reverse proxy with wildcard certificates via Cloudflare DNS |

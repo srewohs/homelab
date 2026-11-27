@@ -1,0 +1,9 @@
+---
+# baseline alone (packages, timezone, locale, key-only SSH, security
+# updates) for hosts whose own playbook doesn't include it, or that have no
+# playbook. List them in the baseline_only inventory group.
+- name: Apply baseline
+  hosts: baseline_only
+  become: false        # already root in LXC
+  roles:
+    - baseline
