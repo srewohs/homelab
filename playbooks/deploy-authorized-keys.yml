@@ -1,7 +1,8 @@
 ---
 # Every host in the inventory except internet-facing ones (the vps group
-# has its own admin user and keys, set by vps_base).
+# has its own admin user and keys, set by vps_base) and API-only ones
+# (dns: reached over HTTP from the controller, never over SSH).
 - name: Deploy SSH authorized keys
-  hosts: all:!vps
+  hosts: all:!vps:!dns
   roles:
     - authorized_keys
