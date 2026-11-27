@@ -1,0 +1,46 @@
+---
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - authorized_keys_keys | length > 0
+      - not (authorized_keys_append_only and authorized_keys_exclusive)
+      - authorized_keys_keys | reject('match', '^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh.com) [A-Za-z0-9+/=]+( .*)?$') | list | length == 0
+    fail_msg: >-
+      Set authorized_keys_keys to a list of OpenSSH public keys, one per
+      line. See roles/authorized_keys/README.md.
+    quiet: true
+
+# follow: on a Proxmox node /root/.ssh/authorized_keys is a symlink into
+# /etc/pve/priv/. Without follow the module replaces the link with a plain
+# file, and the cluster stops sharing it.
+- name: Install authorized keys
+  ansible.posix.authorized_key:
+    user: "{{ authorized_keys_user }}"
+    key: "{{ authorized_keys_keys | join('\n') }}"
+    exclusive: "{{ authorized_keys_exclusive }}"
+    follow: true
+    state: present
+  when: not authorized_keys_append_only
+
+- name: Read existing keys (append-only mode)
+  ansible.builtin.slurp:
+    path: "{{ '/root' if authorized_keys_user == 'root' else '/home/' + authorized_keys_user }}/.ssh/authorized_keys"
+  register: authorized_keys_current
+  when: authorized_keys_append_only
+
+# Compares the key material (second field) only, so a different comment
+# doesn't add a duplicate. Appends a newline first if the file lacks one.
+# Shell tasks don't run in check mode, so a check run shows these as skipped.
+- name: Append missing keys (append-only mode)
+  ansible.builtin.shell:
+    cmd: |
+      f={{ authorized_keys_current.source | quote }}
+      [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
+      printf '%s\n' {{ item | quote }} >> "$f"
+  loop: "{{ authorized_keys_keys }}"
+  loop_control:
+    label: "{{ item.split()[2] | default(item.split()[1][-12:]) }}"
+  when:
+    - authorized_keys_append_only
+    - item.split()[1] not in (authorized_keys_current.content | b64decode)
+  changed_when: true

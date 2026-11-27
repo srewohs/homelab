@@ -1,0 +1,19 @@
+---
+# Public keys allowed to log in as authorized_keys_user. Required (the role
+# asserts at least one, and that each looks like an OpenSSH public key).
+#   - ssh-ed25519 AAAA... laptop
+#   - ssh-ed25519 AAAA... desktop
+authorized_keys_keys: []
+
+authorized_keys_user: root
+
+# true removes every key not in the list. Leave false until the list holds
+# every key in use (the control node's own key included), or the next run
+# locks those devices out.
+authorized_keys_exclusive: false
+
+# Proxmox nodes: /root/.ssh/authorized_keys lives on the cluster filesystem
+# (/etc/pve), which refuses the ownership and mode changes the
+# authorized_key module makes after writing. true appends missing keys with
+# a plain shell append instead. Can't be combined with exclusive.
+authorized_keys_append_only: false

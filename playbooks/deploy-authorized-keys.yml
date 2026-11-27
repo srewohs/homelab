@@ -1,0 +1,7 @@
+---
+# Every host in the inventory except internet-facing ones (the vps group
+# has its own admin user and keys, set by vps_base).
+- name: Deploy SSH authorized keys
+  hosts: all:!vps
+  roles:
+    - authorized_keys
