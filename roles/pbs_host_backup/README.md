@@ -36,6 +36,7 @@ on the PBS side (a prune job on the datastore or namespace).
 | `pbs_host_backup_namespace` | `""` | Namespace on the datastore. Empty is the root namespace |
 | `pbs_host_backup_archives` | `[]`, required | List of `{name, path}`, one `.pxar` archive each. Names: letters, digits, `_`, `-` |
 | `pbs_host_backup_include_dev` | `[]` | Mount points under an archive path to include. The client stays on one file system per archive unless told otherwise |
+| `pbs_host_backup_exclude` | `[.zfs]` | Exclude patterns for every archive. A pattern without a leading `/` matches at any depth |
 | `pbs_host_backup_keyfile` | `""` | Client-side encryption key file. Empty means unencrypted |
 | `pbs_host_backup_change_detection_mode` | `metadata` | `metadata`, `data` or `legacy` |
 | `pbs_host_backup_schedule` | `*-*-* 02:30:00` | systemd `OnCalendar` |
@@ -49,6 +50,9 @@ change detection mode.
 - `/etc/pve` is a FUSE mount. Back up `/etc` with
   `pbs_host_backup_include_dev: [/etc/pve]`, or the archive holds an empty
   `pve` directory. Check with a test restore after the first run (below).
+- A ZFS dataset with `snapdir=visible` shows a `.zfs` directory that the
+  client fails on (`error at ".zfs/shares"`), which stops the whole run.
+  The default `pbs_host_backup_exclude` skips it.
 - If the node's guest backups are encrypted, its key is in
   `/etc/pve/priv/storage/<storage-id>.enc`, and pointing
   `pbs_host_backup_keyfile` at it keeps one key for everything. Keep a copy

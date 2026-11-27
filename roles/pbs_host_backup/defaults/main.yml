@@ -26,6 +26,12 @@ pbs_host_backup_archives: []
 # /etc/pve is one (a FUSE mount).
 pbs_host_backup_include_dev: []
 
+# Exclude patterns for every archive (gitignore-like; no leading '/' matches
+# at any depth). A ZFS dataset with snapdir=visible shows a .zfs directory
+# the client cannot read, which fails the whole run.
+pbs_host_backup_exclude:
+  - .zfs
+
 # Client-side encryption key file (proxmox-backup-client key format). Empty
 # means the backup is not encrypted. A Proxmox VE node already has one per
 # encrypted PBS storage, in /etc/pve/priv/storage/<storage-id>.enc.

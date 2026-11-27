@@ -15,6 +15,9 @@ exec proxmox-backup-client backup \
 {% for dev in pbs_host_backup_include_dev %}
   --include-dev {{ dev | quote }} \
 {% endfor %}
+{% for pattern in pbs_host_backup_exclude %}
+  --exclude {{ pattern | quote }} \
+{% endfor %}
 {% if pbs_host_backup_keyfile %}
   --keyfile {{ pbs_host_backup_keyfile | quote }} --crypt-mode encrypt \
 {% endif %}
