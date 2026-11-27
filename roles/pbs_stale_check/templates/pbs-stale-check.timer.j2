@@ -1,0 +1,10 @@
+# Managed by Ansible (pbs_stale_check).
+[Unit]
+Description=Hourly check for stale backups
+
+[Timer]
+OnCalendar={{ pbs_stale_check_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

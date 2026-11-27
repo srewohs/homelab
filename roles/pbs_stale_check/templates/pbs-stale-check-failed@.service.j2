@@ -1,0 +1,7 @@
+# Managed by Ansible (pbs_stale_check). %i is the unit that failed.
+[Unit]
+Description=Report a failed %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pbs-stale-check failed %i

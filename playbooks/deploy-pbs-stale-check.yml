@@ -1,0 +1,4 @@
+- name: Deploy the stale-backup check on Proxmox Backup Server
+  hosts: pbs_servers
+  roles:
+    - pbs_stale_check

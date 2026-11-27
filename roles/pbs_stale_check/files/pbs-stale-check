@@ -1,0 +1,198 @@
+#!/usr/bin/python3
+"""Alert when a backup group on Proxmox Backup Server stops getting snapshots.
+
+Installed by Ansible (pbs_stale_check). Safe to run by hand.
+
+  pbs-stale-check                  check every group; post when one goes stale or recovers
+  pbs-stale-check summary          post a summary of every group (the weekly heartbeat)
+  pbs-stale-check failed <unit>    post a failure notice (run by systemd)
+
+Reads the datastore directories directly, so it needs no API token. Settings
+come from /etc/pbs-stale-check/config.json, written by the role.
+"""
+
+import datetime
+import fnmatch
+import json
+import os
+import re
+import sys
+import tempfile
+import urllib.request
+
+CONFIG = "/etc/pbs-stale-check/config.json"
+STATE = "/var/lib/pbs-stale-check/stale.json"
+USER_AGENT = "pbs-stale-check"
+
+# Snapshot directories are named by their backup time in UTC.
+SNAPSHOT_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+# A snapshot is finished once its manifest exists.
+MANIFEST = "index.json.blob"
+GROUP_TYPES = ("vm", "ct", "host")
+
+
+class CheckError(Exception):
+    pass
+
+
+def load_config():
+    with open(CONFIG, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def post(cfg, message):
+    url = cfg.get("webhook", "")
+    if not url:
+        return
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"content": message}).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+    )
+    urllib.request.urlopen(req, timeout=30).close()
+
+
+def namespaces(root):
+    """Yields (relative prefix, directory) for the root namespace and every
+    namespace below it: <store>/ns/<a>/ns/<b>/..."""
+    stack = [("", root)]
+    while stack:
+        prefix, path = stack.pop()
+        yield prefix, path
+        ns_dir = os.path.join(path, "ns")
+        if os.path.isdir(ns_dir):
+            for name in sorted(os.listdir(ns_dir)):
+                stack.append((prefix + "ns/" + name + "/", os.path.join(ns_dir, name)))
+
+
+def newest_snapshot(group_dir):
+    names = sorted(
+        (n for n in os.listdir(group_dir)
+         if SNAPSHOT_RE.match(n) and os.path.exists(os.path.join(group_dir, n, MANIFEST))),
+        reverse=True,
+    )
+    if not names:
+        return None
+    return datetime.datetime.strptime(names[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+
+
+def scan(cfg):
+    """Returns {"<datastore>/<group path>": newest snapshot time or None}."""
+    groups = {}
+    for store in cfg["datastores"]:
+        if not os.path.isdir(store["path"]):
+            raise CheckError("datastore {} not found at {}".format(store["name"], store["path"]))
+        found = 0
+        for prefix, path in namespaces(store["path"]):
+            for kind in GROUP_TYPES:
+                kind_dir = os.path.join(path, kind)
+                if not os.path.isdir(kind_dir):
+                    continue
+                for group_id in sorted(os.listdir(kind_dir)):
+                    group_dir = os.path.join(kind_dir, group_id)
+                    if os.path.isdir(group_dir):
+                        key = "{}/{}{}/{}".format(store["name"], prefix, kind, group_id)
+                        groups[key] = newest_snapshot(group_dir)
+                        found += 1
+        # An empty datastore usually means its disk isn't mounted.
+        if found == 0:
+            raise CheckError("datastore {} at {} has no backup groups".format(store["name"], store["path"]))
+    return groups
+
+
+def ignored(cfg, key):
+    return any(fnmatch.fnmatchcase(key, pattern) for pattern in cfg["ignore"])
+
+
+def age_text(newest, now):
+    if newest is None:
+        return "no finished snapshot"
+    hours = (now - newest).total_seconds() / 3600
+    return "last {:%Y-%m-%d %H:%M} UTC, {:.0f} h ago".format(newest, hours)
+
+
+def stale_groups(cfg, groups, now):
+    limit = datetime.timedelta(hours=cfg["max_age_hours"])
+    return {
+        key: newest for key, newest in groups.items()
+        if not ignored(cfg, key) and (newest is None or now - newest > limit)
+    }
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return set(json.load(f))
+    except FileNotFoundError:
+        return set()
+
+
+def save_state(keys):
+    folder = os.path.dirname(STATE)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(sorted(keys), f)
+    os.replace(tmp, STATE)
+
+
+def run_check(cfg):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stale = stale_groups(cfg, scan(cfg), now)
+    known = load_state()
+
+    lines = []
+    for key in sorted(set(stale) - known):
+        lines.append("**Stale backup:** `{}`, {}.".format(key, age_text(stale[key], now)))
+    for key in sorted(known - set(stale)):
+        lines.append("**Recovered:** `{}` has a fresh snapshot again (or is ignored or gone).".format(key))
+    for key in sorted(stale):
+        print("stale: {} ({})".format(key, age_text(stale[key], now)))
+    print("{} stale group(s)".format(len(stale)))
+
+    if lines:
+        post(cfg, "\n".join(lines))
+    save_state(stale)
+    return 0
+
+
+def run_summary(cfg):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    groups = scan(cfg)
+    stale = stale_groups(cfg, groups, now)
+    skipped = [k for k in groups if ignored(cfg, k)]
+    checked = len(groups) - len(skipped)
+
+    lines = ["**Weekly backup check on {}:** {} group(s) on {}; {} fresh, {} stale, {} ignored.".format(
+        os.uname().nodename, checked, ", ".join(s["name"] for s in cfg["datastores"]),
+        checked - len(stale), len(stale), len(skipped))]
+    for key in sorted(stale):
+        lines.append("- stale: `{}`, {}".format(key, age_text(stale[key], now)))
+    print("\n".join(lines))
+    post(cfg, "\n".join(lines))
+    return 0
+
+
+def run_failed(cfg, unit):
+    post(cfg, "**{} failed on {}**. Details: `journalctl -u {}`".format(unit, os.uname().nodename, unit))
+    return 0
+
+
+def main(argv):
+    cfg = load_config()
+    try:
+        if len(argv) == 1:
+            return run_check(cfg)
+        if argv[1:] == ["summary"]:
+            return run_summary(cfg)
+    except CheckError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if len(argv) == 3 and argv[1] == "failed":
+        return run_failed(cfg, argv[2])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

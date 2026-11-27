@@ -1,0 +1,6 @@
+{{ {
+  'datastores': pbs_stale_check_datastores,
+  'max_age_hours': pbs_stale_check_max_age_hours | int,
+  'ignore': pbs_stale_check_ignore,
+  'webhook': pbs_stale_check_webhook
+} | to_nice_json }}

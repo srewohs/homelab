@@ -1,0 +1,27 @@
+---
+# Datastores to check, as {name, path}. Required. The path is the one in
+# /etc/proxmox-backup/datastore.cfg.
+#   - name: main
+#     path: /mnt/datastore/main
+pbs_stale_check_datastores: []
+
+# A group is stale when its newest finished snapshot is older than this.
+# 50 hours lets one missed nightly run pass and alerts on the second.
+pbs_stale_check_max_age_hours: 50
+
+# Groups to skip, as shell-style patterns matched against
+# "<datastore>/<group>", the form the alerts print. The group part is
+# "<type>/<id>", with "ns/<namespace>/" in front for a namespace. Use it for
+# guests that were removed but whose old backups are kept.
+#   - "*/ct/999"            # CT 999 on every datastore
+#   - "main/ns/old/*"       # everything in namespace "old"
+pbs_stale_check_ignore: []
+
+# systemd OnCalendar expressions: the check, and the weekly summary that
+# shows the check itself is still running.
+pbs_stale_check_schedule: "*-*-* *:20:00"
+pbs_stale_check_summary_schedule: "Mon *-*-* 09:05:00"
+
+# Discord-compatible webhook URL for alerts and the summary. Empty disables
+# the messages. It is a secret: keep it in the vault.
+pbs_stale_check_webhook: ""

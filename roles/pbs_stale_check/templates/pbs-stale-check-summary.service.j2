@@ -1,0 +1,10 @@
+# Managed by Ansible (pbs_stale_check).
+[Unit]
+Description=Post the weekly backup summary
+Wants=network-online.target
+After=network-online.target
+OnFailure=pbs-stale-check-failed@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pbs-stale-check summary

@@ -1,0 +1,10 @@
+# Managed by Ansible (pbs_stale_check).
+[Unit]
+Description=Weekly backup summary
+
+[Timer]
+OnCalendar={{ pbs_stale_check_summary_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
