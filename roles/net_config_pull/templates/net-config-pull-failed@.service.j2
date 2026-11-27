@@ -1,0 +1,7 @@
+# Managed by Ansible (net_config_pull). %i is the unit that failed.
+[Unit]
+Description=Report a failed %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/net-config-pull failed %i

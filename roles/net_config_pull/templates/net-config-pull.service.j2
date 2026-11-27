@@ -1,0 +1,13 @@
+# Managed by Ansible (net_config_pull).
+[Unit]
+Description=Pull network device configs
+Wants=network-online.target
+After=network-online.target
+{% if net_config_pull_before %}
+Before={{ net_config_pull_before | join(' ') }}
+{% endif %}
+OnFailure=net-config-pull-failed@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/net-config-pull

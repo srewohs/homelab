@@ -1,0 +1,267 @@
+#!/usr/bin/python3
+"""Pull network device configs over SSH and keep a dated copy of each change.
+
+Installed by Ansible (net_config_pull). Safe to run by hand.
+
+  net-config-pull                  fetch every device; save a copy when it changed
+  net-config-pull updates          report devices with a newer firmware release
+  net-config-pull failed <unit>    post a failure notice (run by systemd)
+
+Settings come from /etc/net-config-pull/config.json, written by the role.
+"""
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import xml.etree.ElementTree as ET
+
+CONFIG = "/etc/net-config-pull/config.json"
+USER_AGENT = "net-config-pull"
+
+# The OPNsense key's command= option replaces whatever the client asks to run.
+# Asking for a command that doesn't exist makes the pull fail loudly if the
+# option was dropped, instead of quietly running with a full root key.
+OPNSENSE_SENTINEL = "net-config-pull-forced-command-missing"
+
+# Parts of a config that change without anyone changing anything. The saved
+# copy keeps them; only the comparison with the previous copy ignores them.
+OPNSENSE_VOLATILE = [
+    re.compile(rb"<revision>.*?</revision>", re.S),
+    re.compile(rb"<last_rule_upd_time>.*?</last_rule_upd_time>|<last_rule_upd_time/>", re.S),
+]
+
+VERSION_RE = re.compile(r"^\d+\.\d+(\.\d+)?(_\d+)?$")
+
+
+class PullError(Exception):
+    pass
+
+
+def load_config():
+    with open(CONFIG, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def post(cfg, message):
+    url = cfg.get("webhook", "")
+    if not url:
+        return
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"content": message}).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+    )
+    urllib.request.urlopen(req, timeout=30).close()
+
+
+def ssh(cfg, device, command):
+    cmd = [
+        "ssh", "-T",
+        "-i", cfg["key"],
+        "-o", "IdentitiesOnly=yes",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "UserKnownHostsFile=" + cfg["known_hosts"],
+        "-o", "GlobalKnownHostsFile=/dev/null",
+        "-o", "ConnectTimeout=15",
+        "-p", str(device["port"]),
+        "{}@{}".format(device["user"], device["host"]),
+        command,
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, timeout=cfg["timeout"])
+    except subprocess.TimeoutExpired:
+        raise PullError("ssh timed out after {} s".format(cfg["timeout"]))
+    if result.returncode != 0:
+        err = result.stderr.decode(errors="replace").strip()
+        raise PullError("ssh exited {}: {}".format(result.returncode, err[-500:]))
+    return result.stdout
+
+
+def parse_opnsense(out):
+    """First line is the version, the rest is config.xml."""
+    first, _, config = out.partition(b"\n")
+    version = first.decode(errors="replace").strip()
+    if not VERSION_RE.match(version):
+        raise PullError("first line is not a version: {!r}".format(version[:80]))
+    if not config.rstrip().endswith(b"</opnsense>"):
+        raise PullError("config.xml is cut short (no closing </opnsense>)")
+    try:
+        root = ET.fromstring(config)
+    except ET.ParseError as e:
+        raise PullError("config.xml does not parse: {}".format(e))
+    if root.tag != "opnsense":
+        raise PullError("config.xml root element is <{}>".format(root.tag))
+    return version, config
+
+
+def normalize_opnsense(config):
+    for pattern in OPNSENSE_VOLATILE:
+        config = pattern.sub(b"", config)
+    return config
+
+
+def parse_routeros(out):
+    """An /export: the first line is '# <time> by RouterOS <version>'."""
+    text = out.replace(b"\r\n", b"\n")
+    first = text.split(b"\n", 1)[0].decode(errors="replace")
+    m = re.match(r"^# .* by RouterOS (\S+)", first)
+    if not m:
+        raise PullError("not a RouterOS export: {!r}".format(first[:80]))
+    if not any(line.startswith(b"/") for line in text.split(b"\n")):
+        raise PullError("export has no configuration sections")
+    return m.group(1), text
+
+
+def normalize_routeros(export):
+    # The first line holds the export time.
+    return export.split(b"\n", 1)[1]
+
+
+DEVICE_TYPES = {
+    "opnsense": {
+        "command": OPNSENSE_SENTINEL,
+        "parse": parse_opnsense,
+        "normalize": normalize_opnsense,
+        "ext": ".xml",
+    },
+    "routeros": {
+        "command": "/export show-sensitive",
+        "parse": parse_routeros,
+        "normalize": normalize_routeros,
+        "ext": ".rsc",
+    },
+}
+
+
+def write_file(path, data):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def latest_copy(folder, ext):
+    names = sorted(n for n in os.listdir(folder) if n.endswith(ext))
+    return os.path.join(folder, names[-1]) if names else None
+
+
+def pull(cfg, device):
+    """Returns a message when a new copy was saved, else None."""
+    kind = DEVICE_TYPES[device["type"]]
+    version, data = kind["parse"](ssh(cfg, device, kind["command"]))
+
+    folder = os.path.join(cfg["dir"], device["name"])
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    write_file(os.path.join(folder, "version"), (version + "\n").encode())
+
+    previous = latest_copy(folder, kind["ext"])
+    if previous:
+        with open(previous, "rb") as f:
+            if kind["normalize"](f.read()) == kind["normalize"](data):
+                return None
+
+    stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    path = os.path.join(folder, stamp + kind["ext"])
+    write_file(path, data)
+    if previous:
+        return "**{}** config changed; new copy `{}`. Compare with `{}` if the change wasn't yours.".format(
+            device["name"], path, os.path.basename(previous))
+    return "**{}**: first config copy saved, `{}`.".format(device["name"], path)
+
+
+def run_pull(cfg):
+    failed = False
+    changes = []
+    for device in cfg["devices"]:
+        try:
+            msg = pull(cfg, device)
+        except (PullError, OSError) as e:
+            print("{}: {}".format(device["name"], e), file=sys.stderr)
+            failed = True
+            continue
+        print("{}: {}".format(device["name"], "saved a new copy" if msg else "unchanged"))
+        if msg:
+            changes.append(msg)
+    if changes:
+        post(cfg, "\n".join(changes))
+    return 1 if failed else 0
+
+
+def version_tuple(version):
+    return tuple(int(x) for x in re.findall(r"\d+", version.split("_")[0]))
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read().decode()
+
+
+def newest_opnsense():
+    # Release tags of the core repository, for example 26.7 and 26.7.7.
+    # Betas and release candidates carry a suffix and are skipped.
+    tags = json.loads(fetch("https://api.github.com/repos/opnsense/core/tags?per_page=100"))
+    names = [t["name"] for t in tags if re.match(r"^\d+\.\d+(\.\d+)?$", t["name"])]
+    if not names:
+        raise PullError("no release tags in the opnsense/core tag list")
+    return max(names, key=version_tuple)
+
+
+def newest_routeros():
+    # Same source the device's own update check uses: "<version> <timestamp>".
+    return fetch("https://upgrade.mikrotik.com/routeros/NEWESTa7.stable").split()[0]
+
+
+NEWEST = {"opnsense": newest_opnsense, "routeros": newest_routeros}
+
+
+def run_updates(cfg):
+    failed = False
+    notes = []
+    for device in cfg["devices"]:
+        try:
+            with open(os.path.join(cfg["dir"], device["name"], "version"), encoding="utf-8") as f:
+                installed = f.read().strip()
+            newest = NEWEST[device["type"]]()
+        except (PullError, OSError, ValueError) as e:
+            print("{}: {}".format(device["name"], e), file=sys.stderr)
+            failed = True
+            continue
+        print("{}: installed {}, newest {}".format(device["name"], installed, newest))
+        if version_tuple(newest) > version_tuple(installed):
+            notes.append("**{}**: {} is available (installed: {}).".format(device["name"], newest, installed))
+    if notes:
+        post(cfg, "\n".join(notes))
+    return 1 if failed else 0
+
+
+def run_failed(cfg, unit):
+    post(cfg, "**{} failed on {}**. Details: `journalctl -u {}`".format(unit, os.uname().nodename, unit))
+    return 0
+
+
+def main(argv):
+    cfg = load_config()
+    if len(argv) == 1:
+        return run_pull(cfg)
+    if argv[1:] == ["updates"]:
+        return run_updates(cfg)
+    if len(argv) == 3 and argv[1] == "failed":
+        return run_failed(cfg, argv[2])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,102 @@
+---
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - net_config_pull_devices | length > 0
+      - net_config_pull_devices | rejectattr('name', 'defined') | list | length == 0
+      - net_config_pull_devices | rejectattr('name', 'match', '^[A-Za-z0-9_-]+$') | list | length == 0
+      - net_config_pull_devices | map(attribute='name') | unique | list | length == net_config_pull_devices | length
+      - net_config_pull_devices | rejectattr('type', 'defined') | list | length == 0
+      - net_config_pull_devices | rejectattr('type', 'in', ['opnsense', 'routeros']) | list | length == 0
+      - net_config_pull_devices | rejectattr('host', 'defined') | list | length == 0
+      - net_config_pull_devices | rejectattr('user', 'defined') | list | length == 0
+      - net_config_pull_devices | rejectattr('host_key', 'defined') | list | length == 0
+      - net_config_pull_devices | rejectattr('host_key', 'match', '^(ssh-|ecdsa-)\S+ \S+$') | list | length == 0
+    fail_msg: >-
+      Set net_config_pull_devices in inventory vars: each entry needs a
+      unique name (letters, digits, '_' and '-'), type (opnsense or
+      routeros), host, user and host_key ("<type> <base64>"). See
+      roles/net_config_pull/README.md.
+    quiet: true
+
+- name: Config directory
+  ansible.builtin.file:
+    path: /etc/net-config-pull
+    state: directory
+    mode: "0700"
+
+- name: Copies directory
+  ansible.builtin.file:
+    path: "{{ net_config_pull_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: SSH key for the devices
+  ansible.builtin.command:
+    cmd: >-
+      ssh-keygen -q -t ed25519 -N ''
+      -C 'net-config-pull@{{ ansible_facts.hostname | default(inventory_hostname) }}'
+      -f /etc/net-config-pull/id_ed25519
+    creates: /etc/net-config-pull/id_ed25519
+
+- name: Read the public key
+  ansible.builtin.slurp:
+    src: /etc/net-config-pull/id_ed25519.pub
+  register: net_config_pull_pubkey
+  failed_when: false
+
+- name: Show the key lines to install on the devices
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['OPNsense (root, Authorized keys): restrict,'
+          ~ ('from="' ~ net_config_pull_source_address ~ '",' if net_config_pull_source_address else '')
+          ~ 'command="opnsense-version -v && cat /conf/config.xml" ' ~ (net_config_pull_pubkey.content | b64decode | trim),
+          'RouterOS (/user ssh-keys add): ' ~ (net_config_pull_pubkey.content | b64decode | trim)]
+         if net_config_pull_pubkey.content is defined
+         else 'The key is generated on the first run without --check.' }}
+
+- name: Settings
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/net-config-pull/config.json
+    mode: "0600"
+  no_log: true
+
+- name: Pinned host keys
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /etc/net-config-pull/known_hosts
+    mode: "0644"
+
+- name: Pull script
+  ansible.builtin.copy:
+    src: net-config-pull
+    dest: /usr/local/sbin/net-config-pull
+    mode: "0700"
+
+- name: Systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - net-config-pull.service
+    - net-config-pull.timer
+    - net-config-pull-updates.service
+    - net-config-pull-updates.timer
+    - net-config-pull-failed@.service
+  notify: Reload systemd
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+# In check mode the units were not written, so there is nothing to enable.
+- name: Enable and start the timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - net-config-pull.timer
+    - net-config-pull-updates.timer
+  when: not ansible_check_mode

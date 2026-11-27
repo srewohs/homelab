@@ -1,0 +1,12 @@
+{% set devices = [] %}
+{% for d in net_config_pull_devices %}
+{%   set _ = devices.append({'name': d.name, 'type': d.type, 'host': d.host, 'user': d.user, 'port': d.port | default(22) | int}) %}
+{% endfor %}
+{{ {
+  'dir': net_config_pull_dir,
+  'key': '/etc/net-config-pull/id_ed25519',
+  'known_hosts': '/etc/net-config-pull/known_hosts',
+  'timeout': net_config_pull_timeout | int,
+  'webhook': net_config_pull_webhook,
+  'devices': devices
+} | to_nice_json }}

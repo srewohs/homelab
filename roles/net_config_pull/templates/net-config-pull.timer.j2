@@ -1,0 +1,10 @@
+# Managed by Ansible (net_config_pull).
+[Unit]
+Description=Daily network config pull
+
+[Timer]
+OnCalendar={{ net_config_pull_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

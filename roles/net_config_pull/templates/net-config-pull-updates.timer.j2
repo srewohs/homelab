@@ -1,0 +1,10 @@
+# Managed by Ansible (net_config_pull).
+[Unit]
+Description=Weekly firmware check for network devices
+
+[Timer]
+OnCalendar={{ net_config_pull_update_check_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

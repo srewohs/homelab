@@ -1,0 +1,10 @@
+# Managed by Ansible (net_config_pull).
+[Unit]
+Description=Check network devices for firmware updates
+Wants=network-online.target
+After=network-online.target
+OnFailure=net-config-pull-failed@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/net-config-pull updates

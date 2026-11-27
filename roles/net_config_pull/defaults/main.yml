@@ -1,0 +1,45 @@
+---
+# Devices to pull from. Required. Each entry:
+#   name: letters, digits, '_' and '-'; also the folder name under
+#         net_config_pull_dir
+#   type: opnsense or routeros
+#   host: address or name to connect to
+#   user: SSH user (root on OPNsense; the read-only user on RouterOS)
+#   host_key: the device's SSH host public key, "<type> <base64>", as
+#             ssh-keyscan prints it without the host. No key is trusted on
+#             first use
+#   port: optional, default 22
+#
+#   - name: firewall
+#     type: opnsense
+#     host: 192.0.2.1
+#     user: root
+#     host_key: "ssh-ed25519 AAAA..."
+net_config_pull_devices: []
+
+# Where the copies go, one folder per device. Back this directory up: the
+# copies hold password hashes and keys, so they belong where backups go and
+# nowhere else.
+net_config_pull_dir: /var/lib/net-config
+
+# This host's address as the devices see it. Used in the from= option of
+# the key line printed for OPNsense, so the key works only from here. Empty
+# leaves from= out.
+net_config_pull_source_address: ""
+
+# systemd OnCalendar expressions: the daily pull and the weekly firmware
+# check.
+net_config_pull_schedule: "*-*-* 02:15:00"
+net_config_pull_update_check_schedule: "Mon *-*-* 09:00:00"
+
+# Units the pull should run before when both start together (after a missed
+# run, for example), such as the host backup that picks up the copies.
+#   net_config_pull_before: [pbs-host-backup.service]
+net_config_pull_before: []
+
+# Seconds allowed for each device's SSH session.
+net_config_pull_timeout: 120
+
+# Discord-compatible webhook URL for failures, changed configs and firmware
+# updates. Empty disables the messages. It is a secret: keep it in the vault.
+net_config_pull_webhook: ""

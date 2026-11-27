@@ -1,0 +1,4 @@
+# Managed by Ansible (net_config_pull). Pinned device host keys.
+{% for d in net_config_pull_devices %}
+{{ d.host if (d.port | default(22) | int) == 22 else '[' ~ d.host ~ ']:' ~ d.port }} {{ d.host_key }}
+{% endfor %}

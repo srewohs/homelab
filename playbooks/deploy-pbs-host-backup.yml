@@ -3,4 +3,6 @@
   roles:
     # Pins the PBS server's name first, so the backups don't depend on DNS.
     - etc_hosts
+    # Network device configs, pulled before the host backup picks them up.
+    - net_config_pull
     - pbs_host_backup
