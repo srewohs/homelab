@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Pre-commit hook: fail if any file being committed, or the commit's author or
-# committer identity, contains a string from the private denylists. The
-# denylists live in the private inventory repo, so the identifying strings
-# themselves never appear here.
+# committer identity, contains a string from the private denylists, or if the
+# commit dates aren't in UTC. The denylists live in the private inventory repo,
+# so the identifying strings themselves never appear here.
 #
 #   <private>/denylist/literal.txt   fixed strings (grep -F)
 #   <private>/denylist/regex.txt     extended regexes (grep -E)
@@ -16,7 +16,11 @@
 # Blank lines and lines starting with # are ignored. If either file is
 # missing, the hook fails rather than silently passing.
 #
-# Requires GNU grep: \b in regex.txt is a GNU extension.
+# Commit dates record the local UTC offset, which gives away the timezone. Set
+# TZ=UTC for git (.envrc does it in a shell; .claude/settings.json does it for
+# Claude Code), or commit with: TZ=UTC git commit ...
+#
+# \b in regex.txt needs GNU grep or macOS's BSD grep (2.6+); both handle it.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -51,17 +55,28 @@ if { [[ -s $tmp/literal ]] && grep -qF -f "$tmp/literal" "$tmp/ident"; } ||
   status=1
 fi
 
+for who in AUTHOR COMMITTER; do
+  if [[ $(git var "GIT_${who}_IDENT") != *" +0000" ]]; then
+    echo "check-private-strings: the commit's $who date isn't UTC, so it would reveal" >&2
+    echo "the local timezone. Set TZ=UTC (see .envrc) or commit with TZ=UTC git commit." >&2
+    status=1
+    break
+  fi
+done
+
 [[ $# -gt 0 ]] || exit $status
 
+hits=0
 if [[ -s $tmp/literal ]] && grep -HnIF -f "$tmp/literal" -- "$@" | cut -d: -f1,2 > "$tmp/hits"; then
   sed 's/$/  (literal.txt)/' "$tmp/hits"
-  status=1
+  hits=1
 fi
 if [[ -s $tmp/regex ]] && grep -HnIE -f "$tmp/regex" -- "$@" | cut -d: -f1,2 > "$tmp/hits"; then
   sed 's/$/  (regex.txt)/' "$tmp/hits"
-  status=1
+  hits=1
 fi
-if [[ $status -ne 0 ]]; then
+if [[ $hits -ne 0 ]]; then
+  status=1
   echo "check-private-strings: the lines above match the private denylist." >&2
 fi
 exit $status

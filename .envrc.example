@@ -13,6 +13,7 @@ export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.ansible-vault-pass"
 # hosts is the real fix; remove this line once you have.
 export ANSIBLE_HOST_KEY_CHECKING=False
 
-# Optional: record commit dates in UTC so commits don't reveal your local
-# timezone. Affects every program run from this directory, not just git.
-# export TZ=UTC
+# Record commit dates in UTC so commits don't reveal your local timezone; the
+# pre-commit hook refuses other offsets. Affects every program run from this
+# directory, not just git.
+export TZ=UTC

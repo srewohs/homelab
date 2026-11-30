@@ -46,8 +46,10 @@ container IDs. Examples use `example.com`, `home.arpa`, and `192.0.2.0/24`.
 - `pre-commit install` once per clone. Hooks: YAML and whitespace checks,
   gitleaks, and `scripts/check-private-strings.sh`, which blocks strings from
   the private repo's `denylist/` in staged files and in the commit's author
-  and committer identity. It fails if the denylist is missing; don't
-  bypass it with `--no-verify` or `SKIP` unless the user says so.
+  and committer identity, and refuses commit dates that aren't UTC. It fails
+  if the denylist is missing; don't bypass it with `--no-verify` or `SKIP`
+  unless the user says so. `.claude/settings.json` sets `TZ=UTC`; in a
+  session started elsewhere, commit with `TZ=UTC git commit`.
 - Commit with the identity configured in this repo (`git config user.email`).
 - Writing style for anything in this repo: plain and direct, no marketing
   tone, no em dashes.
